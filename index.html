@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>LedgerBook (Daily Expense Book)</title>
+<meta name="theme-color" content="#1d3557"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f3f5f8;--sh:#fff;--rule:#d6dde8;--ink:#14213d;--mute:#667489;--out:#b3261e;--in:#1c5fa8}
+@media(prefers-color-scheme:dark){:root{--bg:#10161f;--sh:#17202c;--rule:#2a3647;--ink:#e6ecf5;--mute:#8d9bb0;--out:#ff8a80;--in:#7db6f2}}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding-bottom:90px}.num{font-variant-numeric:tabular-nums}.in{color:var(--in)}.out{color:var(--out)}.mute,small{color:var(--mute)}.r{text-align:right}
+header{background:#1d3557;color:#fff;padding:10px 14px 0;position:sticky;top:0;z-index:5}
+.top{display:flex;justify-content:space-between;align-items:center}.brand{font:700 19px Georgia,serif}
+header button{background:none;border:0;color:#fff;font:inherit;cursor:pointer;padding:6px 10px}
+#tabs{display:flex;gap:2px;overflow-x:auto;margin-top:6px}
+#tabs button{flex:1;white-space:nowrap;border-radius:6px 6px 0 0;opacity:.7}#tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);opacity:1;font-weight:700}
+main{max-width:1100px;margin:0 auto;padding:12px 14px}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+.card{background:var(--sh);border:1px solid var(--rule);border-radius:6px;padding:10px}.card small{display:block}.card b{font-size:18px}
+.flt,.bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+input,select{padding:8px;border:1px solid var(--rule);border-radius:6px;background:var(--sh);color:var(--ink);font:inherit;min-width:0}
+.flt input[type=search],.flt #f-q{flex:1;min-width:110px}
+button{font:inherit;color:var(--ink)}.bar button,.seg button{padding:8px 12px;border:1px solid var(--rule);border-radius:6px;background:var(--sh);cursor:pointer}
+.seg{display:flex;gap:4px}.seg button[aria-pressed=true]{background:#1d3557;color:#fff;border-color:#1d3557}
+.sc{overflow-x:auto;background:var(--sh);border:1px solid var(--rule);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:7px 9px;border-bottom:1px solid var(--rule);text-align:left;white-space:nowrap}
+th{background:var(--bg);color:var(--mute);font-weight:600}tr[data-id]{cursor:pointer}td.r,th.r{text-align:right}tfoot td{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}h3{margin:0 0 6px;font:700 15px inherit}
+.panel{margin-top:12px}.panel p{margin:4px 0}
+.fab{position:fixed;right:16px;bottom:16px;background:var(--out);color:#fff;border:0;border-radius:26px;padding:14px 20px;font-weight:700;box-shadow:0 4px 14px #0004;cursor:pointer}
+dialog{border:0;border-radius:12px;padding:16px;width:min(500px,100%);background:var(--sh);color:var(--ink)}dialog::backdrop{background:#0008}
+dialog label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}dialog input,dialog select{width:100%}
+#amount{font-size:22px;font-weight:700}h2{margin:0 0 8px;font:600 19px Georgia,serif}
+.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.acts button{flex:1;padding:11px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);cursor:pointer;font-weight:600}.acts .pri{background:#1d3557;color:#fff}
+.menu button{display:block;width:100%;text-align:left;padding:13px 2px;border:0;border-bottom:1px solid var(--rule);background:none;cursor:pointer}
+[hidden]{display:none!important}:focus-visible{outline:3px solid #f4a261;outline-offset:2px}
+</style></head>
+<body>
+<header><div class="top"><span class="brand">LedgerBook</span><span><button id="inst" hidden>Install app</button><button id="more" aria-label="Menu">⋯ Menu</button></span></div><div id="tabs"></div></header>
+<main>
+<section class="flt"><input type="date" id="f-from" aria-label="From date"><input type="date" id="f-to" aria-label="To date">
+<select id="f-dir" aria-label="Direction"><option value="">All</option><option>IN</option><option>OUT</option></select>
+<select id="f-cat" aria-label="Category"></select><select id="f-member" aria-label="Member"></select><input id="f-q" type="search" placeholder="Search"></section>
+<section class="bar"><span class="seg"><button id="vt" aria-pressed="true">Table</button><button id="vs" aria-pressed="false">Split IN | OUT</button></span>
+<select id="scope" aria-label="Export scope"><option value="filtered">Export: filtered view</option><option value="full">Export: full ledger</option></select>
+<button data-x="pdf">PDF</button><button data-x="png">Image</button><button data-x="xlsx">Excel</button><button data-x="docx">Word</button></section>
+<div id="cap"><div id="cards"></div><p id="ft" class="mute"></p><div id="reg"></div><div id="members" class="panel"></div></div>
+</main>
+<button class="fab" id="add">+ Add entry</button>
+
+<dialog id="dlg"><h2 id="dtitle">New entry</h2>
+<div class="seg"><button id="d-in" aria-pressed="false">IN (Income)</button><button id="d-out" aria-pressed="true">OUT (Expense)</button></div>
+<label for="serial">Serial no.</label><input id="serial" class="num" disabled>
+<label id="serialw" hidden style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="serialEdit" style="width:auto"> Override serial number (admin)</label>
+<label for="date">Date</label><input id="date" type="date">
+<label for="cat">Category</label><select id="cat"></select>
+<div id="subw" hidden><label for="sub">Rent type</label><select id="sub"></select></div>
+<label for="amount">Amount</label><input id="amount" class="num" inputmode="decimal" placeholder="0.00" autocomplete="off">
+<label for="member">Member (who paid / received)</label><select id="member"></select>
+<div id="modew"><label for="mode">Split</label><select id="mode"><option value="single_member">Single member</option><option value="equal_split">Equal split</option><option value="custom_split">Custom split</option></select></div>
+<div id="csplit" hidden></div>
+<label for="notes">Notes / reference</label><input id="notes" maxlength="120" autocomplete="off">
+<div class="acts"><button id="del" hidden style="color:var(--out)">Delete</button><button id="rcpt" hidden>Receipt PDF</button><button id="cancel">Cancel</button><button class="pri" id="save">Save entry</button></div></dialog>
+
+<dialog id="mdlg"><h2>Menu</h2><div class="menu"><button id="m-bak">Back up data (JSON)</button><button id="m-res">Restore / import backup</button><button id="m-cur">Set currency symbol</button></div>
+<div class="acts"><button class="pri" id="m-close">Close</button></div><input type="file" id="file" accept=".json,application/json" hidden></dialog>
+
+<script type="module">
+import {LEDGERS,CATS,RENT_TAGS,emptyData,fmtSerial,addEntry,updateEntry,removeEntry,filterEntries,totals,byMember,settlement,transfers,mergeBackup} from './ledger.js';
+const $=s=>$$(s)[0],$$=s=>document.querySelectorAll(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let D=null;try{D=JSON.parse(localStorage.getItem('ledgerbook')||'null')}catch{}
+if(!D||!D.ledgers)D=emptyData();D.customCats||=[];D.cur||='';
+const save=()=>{try{localStorage.setItem('ledgerbook',JSON.stringify(D))}catch{alert('Could not save: storage is full or blocked.')}};
+const p2=n=>String(n).padStart(2,'0'),today=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
+const num=n=>n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),m=n=>(n<0?'-':'')+D.cur+num(Math.abs(n));
+let lk='personal',F={},view='table',editId=null,dirv='OUT';
+const cats=()=>[...CATS,...D.customCats];
+const cur=()=>filterEntries(D.ledgers[lk].entries,F).sort((a,b)=>a.serialNo-b.serialNo);
+const dirCls=e=>e.direction==='IN'?'in':'out';
+
+function fillFilters(){F={};$('#f-from').value=$('#f-to').value=$('#f-q').value='';$('#f-dir').value='';
+ const ex=[...new Set(D.ledgers[lk].entries.map(e=>e.category))];
+ $('#f-cat').innerHTML='<option value="">All categories</option>'+[...new Set([...cats(),...ex])].map(c=>`<option>${esc(c)}</option>`).join('');
+ $('#f-member').innerHTML='<option value="">All members</option>'+LEDGERS[lk].members.map(n=>`<option>${n}</option>`).join('')}
+const card=(l,v,c)=>`<div class="card"><small>${l}</small><b class="num ${c}">${m(v)}</b></div>`;
+function rowsTable(list){return list.length?list.map(e=>`<tr data-id="${e.id}"><td class="num">${fmtSerial(e.serialNo)}</td><td>${e.date}</td><td class="${dirCls(e)}">${e.direction}</td><td>${esc(e.category)}${e.subTag?` <small>${esc(e.subTag)}</small>`:''}</td><td>${e.member}</td><td>${e.splitMode.replace('_',' ')}</td><td class="r num ${dirCls(e)}">${m(e.amount)}</td><td>${esc(e.notes)}</td></tr>`).join(''):'<tr><td colspan="8" class="mute">No entries. Tap “Add entry”.</td></tr>'}
+function splitCol(title,c,list){const t=totals(list);return `<div><h3 class="${c}">${title}</h3><div class="sc"><table><tr><th>Serial</th><th>Date</th><th>Category</th><th>Member</th><th class="r">Amount</th></tr>${list.map(e=>`<tr data-id="${e.id}"><td class="num">${fmtSerial(e.serialNo)}</td><td>${e.date}</td><td>${esc(e.category)}</td><td>${e.member}</td><td class="r num">${m(e.amount)}</td></tr>`).join('')||'<tr><td colspan="5" class="mute">None</td></tr>'}<tfoot><tr><td colspan="4">Total</td><td class="r num">${m(c==='in'?t.in:t.out)}</td></tr></tfoot></table></div></div>`}
+function render(){
+ const L=LEDGERS[lk],E=D.ledgers[lk].entries,T=totals(E),list=cur(),FT=totals(list);
+ $('#tabs').innerHTML=Object.entries(LEDGERS).map(([k,v])=>`<button data-k="${k}" aria-selected="${k===lk}">${v.name}</button>`).join('');
+ $('#cards').innerHTML=card('Total IN',T.in,'in')+card('Total OUT',T.out,'out')+card('Balance (IN − OUT)',T.net,T.net<0?'out':'in');
+ $('#ft').textContent=`${L.name} · showing ${list.length} of ${E.length} · IN ${m(FT.in)} · OUT ${m(FT.out)} · Net ${m(FT.net)}`;
+ $('#reg').innerHTML=view==='table'?`<div class="sc"><table><tr><th>Serial</th><th>Date</th><th>IN/OUT</th><th>Category</th><th>Member</th><th>Split</th><th class="r">Amount</th><th>Notes</th></tr>${rowsTable(list)}</table></div>`
+  :`<div class="two">${splitCol('IN (Income)','in',list.filter(e=>e.direction==='IN'))}${splitCol('OUT (Expense)','out',list.filter(e=>e.direction==='OUT'))}</div>`;
+ const bm=byMember(list,L.members),st=settlement(list,L.members),multi=L.members.length>1,tr=transfers(st);
+ $('#members').innerHTML=`<h3>Member contribution</h3><div class="sc"><table><tr><th>Member</th><th class="r">IN</th><th class="r">OUT</th><th class="r">Net (IN − OUT)</th>${multi?'<th class="r">Settlement position</th>':''}</tr>${L.members.map(n=>`<tr><td>${n}</td><td class="r num in">${m(bm[n].in)}</td><td class="r num out">${m(bm[n].out)}</td><td class="r num">${m(bm[n].net)}</td>${multi?`<td class="r num ${st[n]<0?'out':'in'}">${m(st[n])}</td>`:''}</tr>`).join('')}</table></div>`+
+  (multi?`<p class="mute">Positive = others owe this member. Negative = this member owes others (based on the split of each entry).</p>`+(tr.length?tr.map(x=>`<p><b>${x.from}</b> owes <b>${x.to}</b> <b class="num">${m(x.amount)}</b></p>`).join(''):'<p class="mute">All settled.</p>'):'');
+}
+// ---- entry form
+function catOpts(sel){$('#cat').innerHTML=cats().map(c=>`<option>${esc(c)}</option>`).join('')+'<option value="__c">+ Custom category…</option>';$('#cat').value=sel;sync()}
+function sync(){$('#d-in').setAttribute('aria-pressed',dirv==='IN');$('#d-out').setAttribute('aria-pressed',dirv==='OUT');
+ $('#subw').hidden=$('#cat').value!=='Rent';$('#csplit').hidden=!($('#mode').value==='custom_split'&&LEDGERS[lk].members.length>1)}
+function openForm(id){editId=id;const L=LEDGERS[lk],e=id&&D.ledgers[lk].entries.find(x=>x.id===id);dirv=e?e.direction:'OUT';
+ $('#dtitle').textContent=e?'Edit entry':'New entry';catOpts(e?e.category:CATS[0]);
+ $('#sub').innerHTML=RENT_TAGS.map(t=>`<option>${t}</option>`).join('');$('#sub').value=e?.subTag||'Bed Space';
+ $('#member').innerHTML=L.members.map(n=>`<option>${n}</option>`).join('');$('#member').value=e?.member||L.members[0];
+ $('#mode').value=e?.splitMode||'single_member';$('#modew').hidden=L.members.length<2;
+ $('#csplit').innerHTML=L.members.map(n=>`<label>${n} share<input class="cs num" data-m="${n}" inputmode="decimal" value="${e?.splitMode==='custom_split'?e.shares[n]:''}"></label>`).join('');
+ $('#amount').value=e?e.amount:'';$('#date').value=e?e.date:today();$('#notes').value=e?.notes||'';
+ $('#serial').value=fmtSerial(e?e.serialNo:D.ledgers[lk].seq);$('#serial').disabled=true;$('#serialEdit').checked=false;$('#serialw').hidden=!e;
+ $('#del').hidden=$('#rcpt').hidden=!e;sync();$('#dlg').showModal()}
+$('#cat').onchange=()=>{if($('#cat').value==='__c'){const n=(prompt('New category name')||'').trim();if(n&&!cats().includes(n)){D.customCats.push(n);save()}catOpts(n&&cats().includes(n)?n:CATS[0])}sync()};
+$('#mode').onchange=sync;$('#d-in').onclick=()=>{dirv='IN';sync()};$('#d-out').onclick=()=>{dirv='OUT';sync()};
+$('#serialEdit').onchange=()=>{$('#serial').disabled=!$('#serialEdit').checked;if($('#serialEdit').checked){$('#serial').value=parseInt($('#serial').value.slice(1),10)}};
+const formVals=()=>({direction:dirv,date:$('#date').value,category:$('#cat').value,subTag:$('#sub').value,amount:$('#amount').value.replace(',','.'),member:$('#member').value,splitMode:$('#mode').value,notes:$('#notes').value,
+ custom:Object.fromEntries([...$$('.cs')].map(i=>[i.dataset.m,i.value.replace(',','.')]))});
+$('#save').onclick=()=>{try{const f=formVals();
+ if(editId){let ns=null;if($('#serialEdit').checked){ns=parseInt($('#serial').value,10);if(!confirm('Changing a serial number breaks the audit trail. Continue?'))return}updateEntry(D,lk,editId,f,ns)}else addEntry(D,lk,f);
+ save();$('#dlg').close();fillFiltersKeep();render()}catch(err){alert(err.message)}};
+function fillFiltersKeep(){const k={...F};fillFilters();F=k;['from','to','dir','cat','member','q'].forEach(i=>$('#f-'+i).value=F[i]||'')}
+$('#del').onclick=()=>{if(confirm('Delete this entry? Its serial number will not be reused.')){removeEntry(D,lk,editId);save();$('#dlg').close();render()}};
+$('#cancel').onclick=()=>$('#dlg').close();$('#add').onclick=()=>openForm(null);
+$('#cap').onclick=e=>{const r=e.target.closest('tr[data-id]');if(r)openForm(r.dataset.id)};
+$('#tabs').onclick=e=>{const k=e.target.dataset.k;if(k){lk=k;fillFilters();render()}};
+['from','to','dir','cat','member','q'].forEach(i=>$('#f-'+i).oninput=()=>{F[i]=$('#f-'+i).value;render()});
+$('#vt').onclick=()=>{view='table';$('#vt').setAttribute('aria-pressed',true);$('#vs').setAttribute('aria-pressed',false);render()};
+$('#vs').onclick=()=>{view='split';$('#vs').setAttribute('aria-pressed',true);$('#vt').setAttribute('aria-pressed',false);render()};
+// ---- menu, backup
+$('#more').onclick=()=>$('#mdlg').showModal();$('#m-close').onclick=()=>$('#mdlg').close();
+$('#m-cur').onclick=()=>{const v=prompt('Currency symbol or code shown before amounts (leave empty for none)',D.cur);if(v!==null){D.cur=v.trim();save();render()}};
+const dl=(name,blob)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()};
+$('#m-bak').onclick=()=>dl('ledgerbook-backup-'+today()+'.json',new Blob([JSON.stringify(D)],{type:'application/json'}));
+$('#m-res').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const c=structuredClone(D),r=mergeBackup(c,JSON.parse(await f.text()));D=c;save();fillFilters();render();$('#mdlg').close();alert(`Imported ${r.added} new entries. Skipped ${r.skipped} duplicates.`)}catch(err){alert('Import failed: '+err.message)}};
+let ip;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ip=e;$('#inst').hidden=false});
+$('#inst').onclick=async()=>{ip.prompt();await ip.userChoice;$('#inst').hidden=true};
+// ---- exports (libraries load on demand from pinned CDN versions)
+const U={jspdf:'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',at:'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',
+ h2i:'https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js',x:'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',d:'https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js'};
+const got={},load=u=>got[u]||(got[u]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>{delete got[u];no(new Error('Could not load the export library. Connect to the internet once, then try again.'))};document.head.appendChild(s)}));
+const HEAD=['Serial','Date','IN/OUT','Category','Member','Split','Amount','Notes'];
+const row=e=>[fmtSerial(e.serialNo),e.date,e.direction,e.category+(e.subTag?' - '+e.subTag:''),e.member,e.splitMode.replace('_',' '),e.amount,e.notes];
+const scopeList=()=>$('#scope').value==='full'?[...D.ledgers[lk].entries].sort((a,b)=>a.serialNo-b.serialNo):cur();
+const range=()=>$('#scope').value==='full'?'All dates':`${F.from||'start'} to ${F.to||'today'}`;
+const fname=x=>`ledgerbook-${lk}-${today()}.${x}`;
+const mrows=(list,L)=>{const b=byMember(list,L.members),s=settlement(list,L.members);return L.members.map(n=>[n,b[n].in,b[n].out,b[n].net,s[n]])};
+async function pdf(list){await load(U.jspdf);await load(U.at);const L=LEDGERS[lk],T=totals(list),doc=new window.jspdf.jsPDF({orientation:'landscape'});
+ doc.setFontSize(16);doc.text('LedgerBook - '+L.name,14,14);doc.setFontSize(10);doc.text(`${range()}   |   Total IN ${num(T.in)}   Total OUT ${num(T.out)}   Balance ${num(T.net)}`,14,21);
+ const body=list.map(row).map(r=>{r[6]=num(r[6]);return r});
+ doc.autoTable({startY:25,head:[HEAD],body,styles:{fontSize:8},columnStyles:{6:{halign:'right'}}});
+ const t=(h,l)=>{const x=totals(l);return [h,num(l.reduce((a,e)=>a+e.amount,0)),String(l.length)+' entries']};
+ doc.autoTable({head:[['Register','Total','Count']],body:[t('IN (Income)',list.filter(e=>e.direction==='IN')),t('OUT (Expense)',list.filter(e=>e.direction==='OUT'))],styles:{fontSize:9}});
+ doc.autoTable({head:[['Member','IN','OUT','Net','Settlement']],body:mrows(list,L).map(r=>[r[0],...r.slice(1).map(num)]),styles:{fontSize:9}});
+ doc.save(fname('pdf'))}
+async function png(){await load(U.h2i);const u=await window.htmlToImage.toPng($('#cap'),{pixelRatio:2,backgroundColor:getComputedStyle(document.body).backgroundColor});const a=document.createElement('a');a.href=u;a.download=fname('png');a.click()}
+async function xlsx(list){await load(U.x);const X=window.XLSX,L=LEDGERS[lk],T=totals(list),wb=X.utils.book_new();
+ const add=(n,a)=>{const w=X.utils.aoa_to_sheet(a);Object.keys(w).forEach(k=>{if(k[0]!=='!'&&w[k].t==='n')w[k].z='#,##0.00'});w['!cols']=a[0].map(()=>({wch:18}));X.utils.book_append_sheet(wb,w,n)};
+ add('Summary',[['Ledger','Range','Total IN','Total OUT','Balance'],[L.name,range(),T.in,T.out,T.net]]);
+ add('All_Entries',[HEAD,...list.map(row)]);add('IN_Only',[HEAD,...list.filter(e=>e.direction==='IN').map(row)]);add('OUT_Only',[HEAD,...list.filter(e=>e.direction==='OUT').map(row)]);
+ add('Member_Breakdown',[['Member','IN','OUT','Net','Settlement'],...mrows(list,L)]);X.writeFile(wb,fname('xlsx'))}
+async function docx(list){await load(U.d);const d=window.docx,L=LEDGERS[lk],T=totals(list);
+ const P=(t,o={})=>new d.Paragraph({spacing:{after:100},children:[new d.TextRun({text:t,...o})]});
+ const tb=(h,rs)=>new d.Table({width:{size:100,type:d.WidthType.PERCENTAGE},rows:[h,...rs].map((r,i)=>new d.TableRow({children:r.map(c=>new d.TableCell({children:[P(String(c),{bold:i===0,size:18})]}))}))});
+ const part=dir=>tb(['Serial','Date','Category','Member','Amount','Notes'],list.filter(e=>e.direction===dir).map(e=>{const r=row(e);return [r[0],r[1],r[3],r[4],num(r[6]),r[7]]}));
+ const doc=new d.Document({sections:[{children:[P('LedgerBook - '+L.name,{bold:true,size:34}),P(range()),P(`Total IN ${num(T.in)}   Total OUT ${num(T.out)}   Balance ${num(T.net)}`,{bold:true}),
+  P('Member totals',{bold:true,size:26}),tb(['Member','IN','OUT','Net','Settlement'],mrows(list,L).map(r=>[r[0],...r.slice(1).map(num)])),
+  P(' '),P('IN (Income)',{bold:true,size:26}),part('IN'),P(' '),P('OUT (Expense)',{bold:true,size:26}),part('OUT')]}]});
+ dl(fname('docx'),await d.Packer.toBlob(doc))}
+$$('[data-x]').forEach(b=>b.onclick=async()=>{const o=b.textContent;b.textContent='…';try{const l=scopeList();await({pdf,png,xlsx,docx}[b.dataset.x])(l)}catch(err){alert(err.message)}b.textContent=o});
+$('#rcpt').onclick=async()=>{try{await pdf([D.ledgers[lk].entries.find(x=>x.id===editId)])}catch(err){alert(err.message)}};
+fillFilters();render();
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script></body></html>
